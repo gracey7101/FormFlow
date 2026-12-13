@@ -1,0 +1,41 @@
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: formflow-db
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U formflow -d formflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ggracestanley/formflow-backend:${IMAGE_TAG:-v1}
+    container_name: formflow-backend
+    restart: unless-stopped
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      APP_VERSION: ${IMAGE_TAG:-v1}
+      GIT_SHA: ${IMAGE_TAG:-v1}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: ggracestanley/formflow-frontend:${IMAGE_TAG:-v1}
+    container_name: formflow-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
